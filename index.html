@@ -1,0 +1,592 @@
+<!-- 
+עם שם, 5 שאלות, בטעות – 2 פסילות, 3 דקות לשאלה. שאלות קבועות. כשמסיים פסילות – המשחק מסתיים, יש מסך ובו שם, מועד הביצוע, כמה שאלות פתר וכמה פסילות, וניקוד סופי
+-->
+
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>משחק נגזרות: שורשים ומכפלות</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- הגדרות MathJax (החליף את KaTeX כדי למנוע בעיות בגוגל סייטס) -->
+    <script>
+        window.MathJax = {
+          tex: {
+            inlineMath: [['$', '$'], ['\\(', '\\)']],
+            displayMath: [['$$', '$$'], ['\\[', '\\]']]
+          },
+          svg: {
+            fontCache: 'global'
+          }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        /* תיקון שוליים למשוואות של MathJax בתוך הכפתורים */
+        mjx-container[display="true"] {
+            margin: 0 !important;
+        }
+        mjx-container {
+            pointer-events: none; /* מוודא שהלחיצה תפגע בכפתור ולא בציור המשוואה */
+        }
+        
+        .btn-option {
+            transition: all 0.2s ease-in-out;
+        }
+        .btn-option:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+        .btn-option:active:not(:disabled) {
+            transform: translateY(0);
+        }
+        .correct-answer {
+            background-color: #22c55e !important; /* Tailwind green-500 */
+            color: white !important;
+            border-color: #16a34a !important;
+        }
+        .wrong-answer {
+            background-color: #ef4444 !important; /* Tailwind red-500 */
+            color: white !important;
+            border-color: #dc2626 !important;
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        #timer-bar {
+            transition: width 1s linear;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 min-h-screen text-slate-100 flex items-center justify-center p-4">
+
+    <!-- Start Screen (Instructions) -->
+    <div id="start-screen" class="bg-white/10 backdrop-blur-lg border border-white/20 p-8 rounded-2xl shadow-2xl max-w-lg w-full text-center">
+        <div class="text-5xl mb-4">🧮</div>
+        <h1 class="text-3xl md:text-4xl font-bold mb-2 text-white">מאסטר הנגזרות</h1>
+        <h2 class="text-xl text-purple-200 mb-6">מכפלת פונקציות עם שורשים - 4 יח"ל</h2>
+        <div class="bg-black/30 p-4 rounded-xl mb-8 text-right text-sm md:text-base text-slate-300">
+            <p class="font-bold mb-2 text-white text-center">איך משחקים?</p>
+            <ul class="list-disc list-inside space-y-1">
+                <li>בכל שלב תוצג פונקציה המורכבת ממכפלה עם שורש.</li>
+                <li>עליך לבחור את הנגזרת הנכונה מבין 4 אפשרויות.</li>
+                <li>זכור את כלל המכפלה: <span id="math-rule" class="inline-block" dir="ltr"></span></li>
+                <li>יש לך 3 דקות לכל שאלה ו-2 פסילות.</li>
+            </ul>
+        </div>
+        
+        <!-- אזור הזנת שם תלמיד -->
+        <div class="mb-6">
+            <input type="text" id="player-name-input" placeholder="הכנס/י את שמך כאן..." class="w-full bg-black/40 border border-purple-500/50 rounded-xl p-3 text-white text-center text-lg focus:outline-none focus:border-purple-400">
+            <p id="name-error" class="text-red-400 text-sm hidden mt-2">אנא הכנס/י שם כדי להתחיל</p>
+        </div>
+
+        <button onclick="startGame()" class="w-full bg-gradient-to-r from-purple-500 to-indigo-500 hover:from-purple-400 hover:to-indigo-400 text-white font-bold py-4 px-8 rounded-xl text-xl shadow-lg transition-transform hover:scale-105 active:scale-95">
+            התחל משחק!
+        </button>
+    </div>
+
+    <!-- Game Screen -->
+    <div id="game-screen" class="hidden bg-white/10 backdrop-blur-lg border border-white/20 p-6 md:p-8 rounded-2xl shadow-2xl max-w-3xl w-full">
+        <!-- Header: Stats -->
+        <div class="flex justify-between items-center mb-6 border-b border-white/20 pb-4">
+            <div class="text-lg md:text-xl font-bold">
+                ניקוד: <span id="score" class="text-green-400">0</span>
+            </div>
+            <div class="text-lg md:text-xl font-bold">
+                שאלה: <span id="question-counter">1/5</span>
+            </div>
+            <div class="text-xl tracking-widest" id="lives">
+                ❤️❤️
+            </div>
+        </div>
+
+        <!-- Timer -->
+        <div class="w-full bg-slate-700 rounded-full h-3 mb-8 overflow-hidden relative">
+            <div id="timer-bar" class="bg-gradient-to-r from-green-400 to-emerald-500 h-3 rounded-full" style="width: 100%;"></div>
+        </div>
+
+        <!-- Question Area -->
+        <div class="text-center mb-8 relative">
+            <h3 class="text-lg md:text-xl text-slate-300 mb-4">גזור את הפונקציה הבאה:</h3>
+            <div id="question-math" class="text-3xl md:text-4xl bg-black/40 py-6 px-4 rounded-xl border border-purple-500/30 overflow-x-auto min-h-[100px] flex items-center justify-center" dir="ltr">
+                <!-- Math renders here -->
+            </div>
+            <!-- חלונית למשוב -->
+            <div id="feedback-message" class="hidden mt-4 text-2xl font-bold"></div>
+            <!-- אייקון למשוב (לב/סמיילי) -->
+            <div id="feedback-icon" class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-6xl md:text-8xl opacity-0 pointer-events-none transition-all duration-500 ease-out z-50"></div>
+        </div>
+
+        <!-- Options Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="options-container" dir="ltr">
+            <!-- Buttons are injected here by JS -->
+        </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="game-over-screen" class="hidden bg-white/10 backdrop-blur-lg border border-white/20 p-8 rounded-2xl shadow-2xl max-w-md w-full text-center">
+        <div id="end-icon" class="text-6xl mb-4">📊</div>
+        <h2 id="end-title" class="text-3xl font-bold mb-2 text-white">סיכום משחק</h2>
+        
+        <!-- תוספות סיכום המשחק -->
+        <h3 class="text-2xl text-purple-200 mb-1">שם: <span id="summary-player-name" class="font-bold"></span></h3>
+        <p class="text-sm text-slate-400 mb-6" id="summary-datetime"></p>
+
+        <p class="text-xl text-slate-300 mb-2">הניקוד הסופי שלך:</p>
+        <div class="text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-blue-500 mb-6" id="final-score">
+            0
+        </div>
+        
+        <!-- טבלת סיכום ביצועים -->
+        <div class="bg-black/30 rounded-xl p-4 mb-8 text-right max-h-48 overflow-y-auto">
+            <h4 class="font-bold mb-3 text-center border-b border-white/20 pb-2 text-white">סיכום ביצועים:</h4>
+            <ul id="summary-list" class="space-y-2 text-sm text-slate-200">
+                <!-- יתווסף דינמית ב-JS -->
+            </ul>
+        </div>
+
+        <button onclick="resetGame()" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 px-8 rounded-xl text-lg shadow-lg transition-transform hover:scale-105 active:scale-95 mb-3">
+            שחק שוב
+        </button>
+    </div>
+
+    <script>
+        // Quiz Data
+        const quizData = [
+            {
+                q: "f(x) = x \\cdot \\sqrt{x}",
+                options: [
+                    "f'(x) = 1 \\cdot \\sqrt{x} + x \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = 1 \\cdot \\frac{1}{2\\sqrt{x}} + x \\cdot \\sqrt{x}", 
+                    "f'(x) = 1 \\cdot \\sqrt{x} - x \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = x \\cdot \\frac{1}{2\\sqrt{x}}"
+                ],
+                answer: 0
+            },
+            {
+                q: "f(x) = (x - 2)\\sqrt{x}",
+                options: [
+                    "f'(x) = 1 \\cdot \\sqrt{x} + (x - 2) \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = 1 \\cdot \\frac{1}{2\\sqrt{x}} + (x - 2) \\cdot \\sqrt{x}", 
+                    "f'(x) = 1 \\cdot \\sqrt{x} - (x - 2) \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = x \\cdot \\sqrt{x} + (x - 2) \\cdot \\frac{1}{2\\sqrt{x}}"
+                ],
+                answer: 0
+            },
+            {
+                q: "f(x) = 2x^2 \\sqrt{x}",
+                options: [
+                    "f'(x) = 4x \\cdot \\sqrt{x} + 2x^2 \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = 2x \\cdot \\sqrt{x} + 2x^2 \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = 4x \\cdot \\sqrt{x} - 2x^2 \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = 4x \\cdot \\frac{1}{2\\sqrt{x}} + 2x^2 \\cdot \\sqrt{x}"
+                ],
+                answer: 0
+            },
+            {
+                q: "f(x) = (2x + 3)\\sqrt{x}",
+                options: [
+                    "f'(x) = 2 \\cdot \\sqrt{x} + (2x + 3) \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = 2x \\cdot \\sqrt{x} + (2x + 3) \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = 2 \\cdot \\sqrt{x} - (2x + 3) \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = (2x + 3) \\cdot \\frac{1}{2\\sqrt{x}}"
+                ],
+                answer: 0
+            },
+            {
+                q: "f(x) = (4 - x)\\sqrt{x}",
+                options: [
+                    "f'(x) = -1 \\cdot \\sqrt{x} + (4 - x) \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = 1 \\cdot \\sqrt{x} + (4 - x) \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = -1 \\cdot \\sqrt{x} - (4 - x) \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = -x \\cdot \\sqrt{x} + (4 - x) \\cdot \\frac{1}{2\\sqrt{x}}"
+                ],
+                answer: 0
+            },
+            {
+                q: "f(x) = 3x \\sqrt{x}",
+                options: [
+                    "f'(x) = 3 \\cdot \\sqrt{x} + 3x \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = 3 \\cdot \\sqrt{x} - 3x \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = x \\cdot \\sqrt{x} + 3x \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = 3 \\cdot \\frac{1}{2\\sqrt{x}} + 3x \\cdot \\sqrt{x}"
+                ],
+                answer: 0
+            },
+            {
+                q: "f(x) = x(\\sqrt{x} + 1)",
+                options: [
+                    "f'(x) = 1 \\cdot (\\sqrt{x} + 1) + x \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = 1 \\cdot (\\sqrt{x} + 1) + x \\cdot (\\frac{1}{2\\sqrt{x}} + 1)", 
+                    "f'(x) = 1 \\cdot \\frac{1}{2\\sqrt{x}} + x \\cdot (\\sqrt{x} + 1)", 
+                    "f'(x) = 1 \\cdot (\\sqrt{x} + 1) - x \\cdot \\frac{1}{2\\sqrt{x}}"
+                ],
+                answer: 0
+            },
+            {
+                q: "f(x) = (x^2 + 1)\\sqrt{x}",
+                options: [
+                    "f'(x) = 2x \\cdot \\sqrt{x} + (x^2 + 1) \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = x \\cdot \\sqrt{x} + (x^2 + 1) \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = 2x \\cdot \\sqrt{x} - (x^2 + 1) \\cdot \\frac{1}{2\\sqrt{x}}", 
+                    "f'(x) = 2x \\cdot \\frac{1}{2\\sqrt{x}} + (x^2 + 1) \\cdot \\sqrt{x}"
+                ],
+                answer: 0
+            },
+            {
+                q: "f(x) = x^3 \\sqrt{x}",
+                options: [
+                    "f'(x) = 3x^2 \\cdot \\sqrt{x} + x^3 \\cdot \\frac{1}{2\\sqrt{x}}",
+                    "f'(x) = 3x^2 \\cdot \\frac{1}{2\\sqrt{x}} + x^3 \\cdot \\sqrt{x}",
+                    "f'(x) = 3x^2 \\cdot \\sqrt{x} - x^3 \\cdot \\frac{1}{2\\sqrt{x}}",
+                    "f'(x) = x^3 \\cdot \\frac{1}{2\\sqrt{x}}"
+                ],
+                answer: 0
+            },
+            {
+                q: "f(x) = (5 - 2x)\\sqrt{x}",
+                options: [
+                    "f'(x) = -2 \\cdot \\sqrt{x} + (5 - 2x) \\cdot \\frac{1}{2\\sqrt{x}}",
+                    "f'(x) = 2 \\cdot \\sqrt{x} + (5 - 2x) \\cdot \\frac{1}{2\\sqrt{x}}",
+                    "f'(x) = -2 \\cdot \\sqrt{x} - (5 - 2x) \\cdot \\frac{1}{2\\sqrt{x}}",
+                    "f'(x) = -2x \\cdot \\sqrt{x} + (5 - 2x) \\cdot \\frac{1}{2\\sqrt{x}}"
+                ],
+                answer: 0
+            }
+        ];
+
+        // Game State Variables
+        let currentQuestions = [];
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let lives = 2; // 2 פסילות
+        let timer;
+        const totalTime = 180; // 3 דקות
+        let timeLeft = totalTime;
+        let isProcessing = false;
+        let currentOptions = [];
+
+        // משתנים חדשים לשמירת השם ונתוני הסיכום
+        let playerName = "";
+        let currentQuestionAttempts = 0;
+        let gameHistory = [];
+
+        // רשימת משובים חיוביים
+        const positiveFeedbacks = ["מעולה!", "כל הכבוד!", "בדיוק!", "תשובה נכונה!", "אלוף!"];
+
+        // אתחול המשוואה במסך הפתיחה בעזרת MathJax
+        function initMathRule() {
+            const ruleEl = document.getElementById("math-rule");
+            if (!ruleEl) return;
+            ruleEl.textContent = "$(u \\cdot v)' = u'v + uv'$";
+            
+            if (window.MathJax && window.MathJax.typesetPromise) {
+                MathJax.typesetPromise([ruleEl]).catch(e => console.log(e));
+            } else {
+                setTimeout(initMathRule, 200);
+            }
+        }
+        
+        // Start initialization
+        initMathRule();
+
+        function startGame() {
+            // בדיקת שם התלמיד
+            const nameInput = document.getElementById('player-name-input').value.trim();
+            if (!nameInput) {
+                document.getElementById('name-error').classList.remove('hidden');
+                return;
+            }
+            document.getElementById('name-error').classList.add('hidden');
+            playerName = nameInput;
+            
+            // איפוס היסטוריית משחק
+            gameHistory = [];
+
+            // Shuffle questions and take 5
+            let shuffledQuestions = [...quizData].sort(() => Math.random() - 0.5);
+            currentQuestions = shuffledQuestions.slice(0, 5);
+            
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+            
+            resetStats();
+            loadQuestion();
+        }
+
+        function resetStats() {
+            score = 0;
+            lives = 2;
+            currentQuestionIndex = 0;
+            updateUI();
+        }
+
+        function updateUI() {
+            document.getElementById('score').innerText = score;
+            document.getElementById('question-counter').innerText = `${currentQuestionIndex + 1}/${currentQuestions.length}`;
+            document.getElementById('lives').innerText = '❤️'.repeat(lives) + '🖤'.repeat(2 - lives);
+        }
+
+        // פונקציה מרכזית לרינדור משוואות במסך המשחק
+        function renderMath() {
+            if (window.MathJax && window.MathJax.typesetPromise) {
+                MathJax.typesetClear();
+                MathJax.typesetPromise([document.getElementById('game-screen')]).catch((err) => console.log('MathJax error:', err));
+            } else {
+                setTimeout(renderMath, 200);
+            }
+        }
+
+        function loadQuestion() {
+            if (currentQuestionIndex >= currentQuestions.length || lives <= 0) {
+                endGame();
+                return;
+            }
+
+            isProcessing = false;
+            currentQuestionAttempts = 0; // איפוס ניסיונות לשאלה הנוכחית
+            const q = currentQuestions[currentQuestionIndex];
+            
+            // הצבת טקסט המשוואה (MathJax ימיר את זה בהמשך)
+            document.getElementById('question-math').textContent = `$$${q.q}$$`;
+
+            // Prepare options (shuffle them)
+            const correctAnswerStr = q.options[q.answer];
+            currentOptions = [...q.options].sort(() => Math.random() - 0.5);
+            
+            renderOptions(correctAnswerStr);
+            resetFeedback();
+            updateUI();
+            startTimer();
+            
+            // קריאה ל-MathJax שירנדר את כל המשוואות החדשות במסך
+            renderMath();
+        }
+
+        function renderOptions(correctAnswerStr) {
+            const optionsContainer = document.getElementById('options-container');
+            optionsContainer.innerHTML = '';
+            
+            // מערך הצבעים לכפתורים
+            const buttonColors = [
+                'bg-red-600 hover:bg-red-500 border-red-700',
+                'bg-blue-600 hover:bg-blue-500 border-blue-700',
+                'bg-yellow-500 hover:bg-yellow-400 border-yellow-600 text-slate-900',
+                'bg-green-600 hover:bg-green-500 border-green-700'
+            ];
+
+            currentOptions.forEach((optStr, index) => {
+                const isCorrect = (optStr === correctAnswerStr);
+                
+                const btn = document.createElement('button');
+                const colorClasses = buttonColors[index % buttonColors.length];
+                const textClass = colorClasses.includes('text-slate-900') ? '' : 'text-white';
+
+                btn.className = `btn-option ${colorClasses} border-2 ${textClass} rounded-xl p-4 min-h-[80px] flex items-center justify-center cursor-pointer shadow-md relative`;
+                btn.onclick = () => handleAnswer(btn, isCorrect);
+                
+                // הוספת מיספור 1 עד 4
+                const numberBadge = document.createElement('div');
+                numberBadge.className = 'absolute top-2 right-2 bg-black/20 text-inherit rounded-full w-6 h-6 flex items-center justify-center text-sm font-bold opacity-90';
+                numberBadge.innerText = index + 1;
+                btn.appendChild(numberBadge);
+
+                // יצירת אלמנט התשובה (MathJax ימיר אותו)
+                const mathDiv = document.createElement('div');
+                mathDiv.className = 'w-full text-center overflow-x-auto';
+                mathDiv.textContent = `$$${optStr}$$`;
+                btn.appendChild(mathDiv);
+                
+                optionsContainer.appendChild(btn);
+            });
+        }
+        
+        function resetFeedback() {
+            const feedbackEl = document.getElementById('feedback-message');
+            const feedbackIconEl = document.getElementById('feedback-icon');
+            
+            feedbackEl.classList.add('hidden');
+            feedbackEl.innerText = '';
+            feedbackEl.className = 'hidden mt-4 text-2xl font-bold';
+            
+            feedbackIconEl.classList.remove('opacity-100', 'scale-125');
+            feedbackIconEl.classList.add('opacity-0', 'scale-50');
+        }
+
+        function startTimer() {
+            clearInterval(timer);
+            timeLeft = totalTime;
+            updateTimerBar();
+            
+            timer = setInterval(() => {
+                timeLeft--;
+                updateTimerBar();
+                
+                if (timeLeft <= 0) {
+                    clearInterval(timer);
+                    handleAnswer(null, false, true);
+                }
+            }, 1000);
+        }
+
+        function updateTimerBar() {
+            const bar = document.getElementById('timer-bar');
+            const percentage = (timeLeft / totalTime) * 100;
+            bar.style.width = `${percentage}%`;
+            
+            if (percentage > 50) {
+                bar.className = 'bg-gradient-to-r from-green-400 to-emerald-500 h-3 rounded-full transition-all duration-1000';
+            } else if (percentage > 25) {
+                bar.className = 'bg-gradient-to-r from-yellow-400 to-orange-500 h-3 rounded-full transition-all duration-1000';
+            } else {
+                bar.className = 'bg-gradient-to-r from-red-500 to-rose-600 h-3 rounded-full transition-all duration-1000';
+            }
+        }
+
+        function handleAnswer(selectedBtn, isCorrect, isTimeout = false) {
+            if (isProcessing) return;
+            isProcessing = true;
+            clearInterval(timer);
+
+            currentQuestionAttempts++; // ספירת הניסיון
+
+            const buttons = document.querySelectorAll('.btn-option');
+            buttons.forEach(btn => btn.disabled = true); 
+            
+            const feedbackEl = document.getElementById('feedback-message');
+            const feedbackIconEl = document.getElementById('feedback-icon');
+
+            if (isCorrect) {
+                selectedBtn.classList.add('correct-answer');
+                
+                // שמירת נתוני הצלחה
+                gameHistory.push({
+                    qNum: currentQuestionIndex + 1,
+                    attempts: currentQuestionAttempts,
+                    success: true
+                });
+                
+                const randomFeedback = positiveFeedbacks[Math.floor(Math.random() * positiveFeedbacks.length)];
+                feedbackEl.innerText = randomFeedback;
+                feedbackEl.classList.remove('hidden');
+                feedbackEl.classList.add('text-green-400', 'animate-pulse');
+                
+                feedbackIconEl.innerText = '❤️';
+                feedbackIconEl.classList.remove('opacity-0', 'scale-50');
+                feedbackIconEl.classList.add('opacity-100', 'scale-125');
+                
+                const timeBonus = Math.floor(timeLeft * 0.5); 
+                score += (100 + timeBonus);
+                updateUI();
+                
+                setTimeout(() => {
+                    resetFeedback();
+                    currentQuestionIndex++;
+                    loadQuestion();
+                }, 1500);
+                
+            } else {
+                if (selectedBtn) selectedBtn.classList.add('wrong-answer');
+                
+                feedbackEl.innerText = isTimeout ? "נגמר הזמן! תנסו שוב!" : "תנסו שוב!";
+                feedbackEl.classList.remove('hidden');
+                feedbackEl.classList.add('text-red-400', 'animate-pulse');
+                
+                feedbackIconEl.innerText = '😢';
+                feedbackIconEl.classList.remove('opacity-0', 'scale-50');
+                feedbackIconEl.classList.add('opacity-100', 'scale-125');
+                
+                lives--;
+                
+                // אם נגמרו הפסילות, נשמור את השאלה ככישלון
+                if (lives <= 0) {
+                    gameHistory.push({
+                        qNum: currentQuestionIndex + 1,
+                        attempts: currentQuestionAttempts,
+                        success: false
+                    });
+                }
+                
+                updateUI();
+
+                setTimeout(() => {
+                    resetFeedback();
+                    
+                    if (lives <= 0) {
+                        endGame();
+                    } else {
+                        isProcessing = false;
+                        buttons.forEach(btn => {
+                            if (!btn.classList.contains('wrong-answer')) {
+                                btn.disabled = false;
+                            }
+                        });
+                        startTimer();
+                    }
+                }, 2000);
+            }
+        }
+
+        function endGame() {
+            clearInterval(timer);
+            document.getElementById('game-screen').classList.add('hidden');
+            document.getElementById('game-over-screen').classList.remove('hidden');
+            
+            document.getElementById('final-score').innerText = score;
+            
+            // הזרקת שם התלמיד והתאריך
+            document.getElementById('summary-player-name').innerText = playerName;
+            
+            const now = new Date();
+            const dateOptions = { year: 'numeric', month: '2-digit', day: '2-digit' };
+            const timeOptions = { hour: '2-digit', minute: '2-digit' };
+            const dateStr = now.toLocaleDateString('he-IL', dateOptions);
+            const timeStr = now.toLocaleTimeString('he-IL', timeOptions);
+            document.getElementById('summary-datetime').innerText = `תאריך: ${dateStr} | שעה: ${timeStr}`;
+            
+            // יצירת טבלת/רשימת סיכום הביצועים
+            const summaryList = document.getElementById('summary-list');
+            summaryList.innerHTML = '';
+            
+            gameHistory.forEach(stat => {
+                const li = document.createElement('li');
+                li.className = "flex justify-between items-center bg-white/5 p-2 rounded border border-white/10";
+                const statusIcon = stat.success ? "✅ נכון" : "❌ שגוי";
+                const statusColor = stat.success ? "text-green-400" : "text-red-400";
+                
+                li.innerHTML = `
+                    <span class="font-bold text-slate-300">שאלה ${stat.qNum}</span>
+                    <span class="text-slate-300">${stat.attempts} ניסיונות</span>
+                    <span class="${statusColor} font-bold">${statusIcon}</span>
+                `;
+                summaryList.appendChild(li);
+            });
+            
+            const title = document.getElementById('end-title');
+            const icon = document.getElementById('end-icon');
+            
+            if (lives > 0) {
+                title.innerText = "סיכום משחק";
+                icon.innerText = "📊";
+            } else {
+                title.innerText = "סיכום משחק - נגמרו הפסילות";
+                icon.innerText = "📊";
+            }
+        }
+
+        function resetGame() {
+            document.getElementById('game-over-screen').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
